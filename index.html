@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>TrackTag Studio — Client-Side ID3 Tagger</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/browser-id3-writer@4.4.0/dist/browser-id3-writer.min.js"></script>
+  <style>
+    :root {
+      color: #f7f3ee;
+      background: #11100f;
+      font-family: "Space Grotesk", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 16% 4%, rgba(227, 91, 45, 0.1), transparent 28rem), #11100f; }
+    .container { max-width: 900px; margin: 0 auto; padding: 40px 20px; }
+    h1 { font-size: 2.5rem; margin-bottom: 8px; color: #f7f3ee; }
+    p.subtitle { color: #9e958d; margin-bottom: 30px; }
+    .panel { border: 1px solid #302d2a; border-radius: 16px; background: rgba(26, 24, 22, 0.8); padding: 24px; margin-bottom: 20px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+    label { display: block; margin-bottom: 6px; color: #a69b92; font-size: 13px; }
+    input[type="text"], input[type="file"] { width: 100%; padding: 12px; background: #171514; border: 1px solid #37322e; border-radius: 8px; color: #fff; font-family: inherit; }
+    button.export-btn { width: 100%; padding: 16px; background: #e86b39; border: none; border-radius: 10px; color: #24140e; font-weight: 700; font-size: 16px; cursor: pointer; margin-top: 10px; }
+    button.export-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .status { padding: 12px; border-radius: 8px; margin-top: 15px; font-size: 14px; display: none; }
+    .status.error { background: rgba(211, 75, 59, 0.15); color: #f08c80; border: 1px solid #b53c31; }
+    .status.success { background: rgba(85, 166, 111, 0.15); color: #9ad1a8; border: 1px solid #4b9963; }
+    .preview-art { width: 120px; height: 120px; border-radius: 8px; background: #222; object-fit: cover; margin-top: 10px; display: block; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>TrackTag Studio</h1>
+    <p class="subtitle">Embed cover art & ID3 tags directly in your browser. No server required.</p>
+
+    <div class="panel">
+      <h3>1. Select Audio File (.mp3)</h3>
+      <input type="file" id="audioInput" accept="audio/mp3, audio/mpeg" />
+    </div>
+
+    <div class="panel">
+      <h3>2. Track Metadata</h3>
+      <div class="grid">
+        <div>
+          <label>Title *</label>
+          <input type="text" id="titleInput" placeholder="Song Title" />
+        </div>
+        <div>
+          <label>Artist *</label>
+          <input type="text" id="artistInput" placeholder="Artist Name" />
+        </div>
+        <div>
+          <label>Album</label>
+          <input type="text" id="albumInput" placeholder="Album Name" />
+        </div>
+        <div>
+          <label>Genre</label>
+          <input type="text" id="genreInput" placeholder="Pop / Hip-Hop / Rock" />
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>3. Cover Artwork</h3>
+      <input type="file" id="coverInput" accept="image/jpeg, image/png" />
+      <img id="coverPreview" class="preview-art" style="display:none;" />
+    </div>
+
+    <button id="exportBtn" class="export-btn">Export Tagged MP3</button>
+
+    <div id="statusBox" class="status"></div>
+  </div>
+
+  <script>
+    let audioBuffer = null;
+    let coverBuffer = null;
+
+    const audioInput = document.getElementById("audioInput");
+    const coverInput = document.getElementById("coverInput");
+    const coverPreview = document.getElementById("coverPreview");
+    const exportBtn = document.getElementById("exportBtn");
+    const statusBox = document.getElementById("statusBox");
+
+    audioInput.addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        audioBuffer = await file.arrayBuffer();
+        if (!document.getElementById("titleInput").value) {
+          document.getElementById("titleInput").value = file.name.replace(/\.[^/.]+$/, "");
+        }
+      }
+    });
+
+    coverInput.addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (file) {
+        coverBuffer = await file.arrayBuffer();
+        coverPreview.src = URL.createObjectURL(file);
+        coverPreview.style.display = "block";
+      }
+    });
+
+    function showStatus(msg, isError = false) {
+      statusBox.style.display = "block";
+      statusBox.className = `status ${isError ? "error" : "success"}`;
+      statusBox.textContent = msg;
+    }
+
+    exportBtn.addEventListener("click", () => {
+      if (!audioBuffer) {
+        showStatus("Please select an MP3 file first.", true);
+        return;
+      }
+
+      const title = document.getElementById("titleInput").value.trim();
+      const artist = document.getElementById("artistInput").value.trim();
+      const album = document.getElementById("albumInput").value.trim();
+      const genre = document.getElementById("genreInput").value.trim();
+
+      try {
+        const writer = new ID3Writer(audioBuffer);
+
+        if (title) writer.setFrame("TIT2", title);
+        if (artist) writer.setFrame("TPE1", [artist]);
+        if (album) writer.setFrame("TALB", album);
+        if (genre) writer.setFrame("TCON", [genre]);
+
+        if (coverBuffer) {
+          writer.setFrame("APIC", {
+            type: 3,
+            data: coverBuffer,
+            description: "Cover"
+          });
+        }
+
+        writer.addTag();
+        const taggedBlob = writer.getBlob();
+
+        const downloadUrl = URL.createObjectURL(taggedBlob);
+        const a = document.createElement("a");
+        a.href = downloadUrl;
+        a.download = `${artist || "Track"} - ${title || "Tagged"}.mp3`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(downloadUrl);
+
+        showStatus("Successfully tagged and downloaded your MP3!");
+      } catch (err) {
+        showStatus("Error tagging file: " + err.message, true);
+      }
+    });
+  </script>
+</body>
+</html>
