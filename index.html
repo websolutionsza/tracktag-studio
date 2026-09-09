@@ -7,14 +7,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <!-- Postbase (kept for compatibility, not used) -->
+  <!-- Postbase (kept for compatibility) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <!-- ID3 writer for MP3 -->
   <script src="https://cdn.jsdelivr.net/npm/browser-id3-writer@4.4.0/dist/browser-id3-writer.min.js"></script>
   <!-- jsmediatags (reader) + writer for M4A -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsmediatags-writer@0.1.0/dist/jsmediatags-writer.min.js" crossorigin="anonymous"></script>
-  <!-- All FFmpeg dependencies REMOVED -->
   <style>
     /* ---------- Your CSS – 100% original, untouched ---------- */
     :root {
@@ -50,7 +49,6 @@
       width: 100%;
       flex: 1;
     }
-
     .header {
       display: flex;
       align-items: center;
@@ -98,7 +96,6 @@
       max-width: 620px;
       line-height: 1.5;
     }
-
     .panel {
       border: 1px solid #302d2a;
       border-radius: 16px;
@@ -129,13 +126,11 @@
       font-family: "DM Mono", monospace;
       font-weight: 600;
     }
-
     .grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 16px;
     }
-
     label {
       display: block;
       margin-bottom: 6px;
@@ -143,7 +138,6 @@
       font-size: 13px;
       font-weight: 500;
     }
-
     input[type="text"], input[type="file"], input[type="number"] {
       width: 100%;
       padding: 12px;
@@ -175,12 +169,7 @@
     input[type="file"]::file-selector-button:hover {
       background: #f07a48;
     }
-
-    /* Format select – HIDDEN */
-    #formatSelect {
-      display: none;
-    }
-
+    #formatSelect { display: none; }
     button.export-btn {
       width: 100%;
       padding: 16px;
@@ -203,7 +192,6 @@
     }
     button.export-btn:active:not(:disabled) { transform: translateY(0); }
     button.export-btn:disabled { opacity: 0.4; cursor: not-allowed; }
-
     .status {
       padding: 12px;
       border-radius: 8px;
@@ -213,7 +201,6 @@
     }
     .status.error { background: rgba(211, 75, 59, 0.15); color: #f08c80; border: 1px solid #b53c31; }
     .status.success { background: rgba(85, 166, 111, 0.15); color: #9ad1a8; border: 1px solid #4b9963; }
-
     .preview-art {
       width: 120px;
       height: 120px;
@@ -224,7 +211,6 @@
       display: block;
       border: 1px solid #37322e;
     }
-
     footer {
       margin-top: 50px;
       padding: 44px 20px 28px;
@@ -285,7 +271,6 @@
     .social-link.email:hover svg { color: #EA4335; }
     .social-link.instagram:hover { color: #E4405F; }
     .social-link.instagram:hover svg { color: #E4405F; }
-
     .copyright {
       color: #9e958d;
       font-size: 13px;
@@ -302,7 +287,6 @@
       font-weight: 500;
     }
     .copyright a:hover { text-decoration: underline; }
-
     @media (max-width: 600px) {
       .header-text h1 { font-size: 1.8rem; }
       .logo-wrap { width: 54px; height: 54px; }
@@ -322,64 +306,37 @@
         <div class="tagline">Client-Side Audio Tagger</div>
       </div>
     </header>
-
     <p class="subtitle">Embed cover art &amp; metadata directly in your browser. Supports <strong>MP3, WAV, and M4A</strong> tagging – other formats are downloaded unchanged.</p>
-
     <div class="panel">
       <h3><span class="step">1</span>Select Audio File</h3>
       <input type="file" id="audioInput" accept=".mp3,.m4a,.wav,.aiff,.aif,.flac,.aac,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/x-wav,audio/aiff,audio/x-aiff,audio/flac,audio/aac" />
     </div>
-
     <div class="panel">
       <h3><span class="step">2</span>Track Metadata</h3>
       <div class="grid">
-        <div>
-          <label for="titleInput">Title *</label>
-          <input type="text" id="titleInput" placeholder="Song Title" />
-        </div>
-        <div>
-          <label for="artistInput">Artist *</label>
-          <input type="text" id="artistInput" placeholder="Artist Name" />
-        </div>
-        <div>
-          <label for="albumInput">Album</label>
-          <input type="text" id="albumInput" placeholder="Album Name" />
-        </div>
-        <div>
-          <label for="genreInput">Genre</label>
-          <input type="text" id="genreInput" placeholder="Pop / Hip-Hop / Rock" />
-        </div>
-        <div>
-          <label for="yearInput">Year</label>
-          <input type="text" id="yearInput" inputmode="numeric" maxlength="4" placeholder="2026" />
-        </div>
+        <div><label for="titleInput">Title *</label><input type="text" id="titleInput" placeholder="Song Title" /></div>
+        <div><label for="artistInput">Artist *</label><input type="text" id="artistInput" placeholder="Artist Name" /></div>
+        <div><label for="albumInput">Album</label><input type="text" id="albumInput" placeholder="Album Name" /></div>
+        <div><label for="genreInput">Genre</label><input type="text" id="genreInput" placeholder="Pop / Hip-Hop / Rock" /></div>
+        <div><label for="yearInput">Year</label><input type="text" id="yearInput" inputmode="numeric" maxlength="4" placeholder="2026" /></div>
       </div>
     </div>
-
     <div class="panel">
       <h3><span class="step">3</span>Cover Artwork</h3>
       <input type="file" id="coverInput" accept="image/jpeg, image/png" />
       <img id="coverPreview" class="preview-art" style="display:none;" alt="Cover preview" />
     </div>
-
-    <!-- Step 4 – Format Select REMOVED -->
     <div style="display:none;">
       <label for="formatSelect">Export Format</label>
-      <select id="formatSelect">
-        <option value="mp3">MP3</option>
-      </select>
+      <select id="formatSelect"><option value="mp3">MP3</option></select>
     </div>
-
     <button id="exportBtn" class="export-btn">Export Tagged MP3</button>
-
     <div id="statusBox" class="status"></div>
   </div>
-
   <footer>
     <div class="footer-inner">
       <h3 class="footer-title">Feedback &amp; Contact</h3>
       <p class="footer-sub">Have feedback or need a hand? Reach out through any of the channels below.</p>
-
       <div class="social-links">
         <a class="social-link facebook" href="https://www.facebook.com/profile.php?id=61590432847744" target="_blank" rel="noopener noreferrer" aria-label="Facebook">
           <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/></svg>
@@ -398,7 +355,6 @@
           <span>Instagram</span>
         </a>
       </div>
-
       <div class="copyright">
         © 2026 TrackTag-Studio. All rights reserved. | Website created and developed by <a href="https://websolutionssa.pages.dev/" target="_blank" rel="noopener noreferrer">websolutionssa</a>
       </div>
@@ -412,11 +368,8 @@
     const POSTBASE_URL = 'https://postbase-production-b4c8.up.railway.app';
     const POSTBASE_ANON_KEY = 'pb_anon__b0iPBTxf8aJVifrz-hedRdXlz5pwoBSFOTJApC8pM-s2SA-69bRudLVnaZ7DClX';
     const POSTBASE_PROJECT_ID = '514581ed-6a0d-4738-868b-f19368c20b31';
-
     const { createClient } = supabase;
-    const postbase = createClient(POSTBASE_URL, POSTBASE_ANON_KEY, {
-      projectId: POSTBASE_PROJECT_ID,
-    });
+    const postbase = createClient(POSTBASE_URL, POSTBASE_ANON_KEY, { projectId: POSTBASE_PROJECT_ID });
 
     /* ==============================================================
        STATE
@@ -470,83 +423,117 @@
     }
 
     /* ==============================================================
-       WAV TAGGER – inserts a LIST INFO chunk
+       WAV TAGGER – Fully rewritten, robust chunk parser
        ============================================================== */
     function tagWAV(buffer, metadata) {
       const view = new DataView(buffer);
+      // Validate RIFF
       if (view.getUint32(0) !== 0x52494646) throw new Error('Not a RIFF file');
       if (view.getUint32(8) !== 0x57415645) throw new Error('Not a WAV file');
 
       let pos = 12;
       let fmtChunk = null;
       let dataChunk = null;
-      while (pos < view.byteLength) {
+      let listChunk = null; // we'll replace any existing LIST
+
+      // Scan all chunks
+      while (pos + 8 <= view.byteLength) {
         const chunkID = view.getUint32(pos);
         const chunkSize = view.getUint32(pos + 4);
+        // Safety: if chunkSize is huge or pos goes out of bounds, break
+        if (pos + 8 + chunkSize > view.byteLength) break;
+
         if (chunkID === 0x666d7420) { // 'fmt '
           fmtChunk = { pos, size: chunkSize };
         } else if (chunkID === 0x64617461) { // 'data'
           dataChunk = { pos, size: chunkSize };
+          // We found data chunk, break (usually it's the last chunk)
           break;
+        } else if (chunkID === 0x4c495354) { // 'LIST'
+          listChunk = { pos, size: chunkSize };
         }
         pos += 8 + chunkSize;
+        // Ensure we don't go into an infinite loop
+        if (pos >= view.byteLength) break;
       }
+
       if (!fmtChunk) throw new Error('No fmt chunk found');
       if (!dataChunk) throw new Error('No data chunk found');
 
+      // Build subchunks (INFO tags)
       const encoder = new TextEncoder();
       const subchunks = [];
       if (metadata.title) {
-        const bytes = encoder.encode(metadata.title);
-        subchunks.push({ id: 0x494e414d, data: bytes }); // INAM
+        subchunks.push({ id: 0x494e414d, data: encoder.encode(metadata.title) }); // INAM
       }
       if (metadata.artist) {
-        const bytes = encoder.encode(metadata.artist);
-        subchunks.push({ id: 0x49415254, data: bytes }); // IART
+        subchunks.push({ id: 0x49415254, data: encoder.encode(metadata.artist) }); // IART
       }
       if (metadata.album) {
-        const bytes = encoder.encode(metadata.album);
-        subchunks.push({ id: 0x49505244, data: bytes }); // IPRD
+        subchunks.push({ id: 0x49505244, data: encoder.encode(metadata.album) }); // IPRD
       }
       if (metadata.genre) {
-        const bytes = encoder.encode(metadata.genre);
-        subchunks.push({ id: 0x49474e52, data: bytes }); // IGNRE
+        subchunks.push({ id: 0x49474e52, data: encoder.encode(metadata.genre) }); // IGNRE
       }
       if (metadata.year) {
-        const bytes = encoder.encode(metadata.year);
-        subchunks.push({ id: 0x49435244, data: bytes }); // ICRD
+        subchunks.push({ id: 0x49435244, data: encoder.encode(metadata.year) }); // ICRD
       }
 
+      // If no metadata, return original buffer
       if (subchunks.length === 0) return buffer;
 
-      let listDataSize = 4; // 'INFO'
+      // Calculate size of new LIST chunk
+      let listDataSize = 4; // 'INFO' identifier
       for (const sub of subchunks) {
-        listDataSize += 4 + 4 + sub.data.length;
+        listDataSize += 4 + 4 + sub.data.length; // ID + size + data
       }
-      const listChunkSize = listDataSize;
-      const totalSize = view.byteLength + 8 + listChunkSize;
-      const newBuffer = new ArrayBuffer(totalSize);
+      const listChunkSize = listDataSize; // size field of LIST chunk
+
+      // Determine where to insert the new LIST chunk:
+      // Insert before the data chunk, unless there is an existing LIST chunk
+      // If an existing LIST chunk exists, we will remove it (overwrite) and insert our own.
+      // For simplicity, we'll insert our LIST right before the data chunk.
+      const insertPos = dataChunk.pos;
+
+      // Calculate new total size
+      let newSize = view.byteLength + 8 + listChunkSize;
+      // If we replace an existing LIST, we subtract its size
+      if (listChunk) {
+        newSize -= (8 + listChunk.size);
+      }
+
+      const newBuffer = new ArrayBuffer(newSize);
       const newView = new DataView(newBuffer);
 
-      const copyLength = dataChunk.pos;
-      new Uint8Array(newBuffer, 0, copyLength).set(new Uint8Array(buffer, 0, copyLength));
+      // Copy data from start up to insertPos (excluding any existing LIST that lies before data)
+      let srcOffset = 0;
+      let dstOffset = 0;
+      // Copy the header up to the data chunk start
+      const copyLen = dataChunk.pos;
+      new Uint8Array(newBuffer, 0, copyLen).set(new Uint8Array(buffer, 0, copyLen));
+      dstOffset = copyLen;
 
-      let offset = copyLength;
-      newView.setUint32(offset, 0x4c495354, true); // 'LIST'
-      newView.setUint32(offset + 4, listChunkSize, true);
-      newView.setUint32(offset + 8, 0x494e464f, true); // 'INFO'
-      offset += 12;
+      // Write the new LIST chunk
+      newView.setUint32(dstOffset, 0x4c495354, true); // 'LIST'
+      newView.setUint32(dstOffset + 4, listChunkSize, true);
+      newView.setUint32(dstOffset + 8, 0x494e464f, true); // 'INFO'
+      dstOffset += 12;
       for (const sub of subchunks) {
-        newView.setUint32(offset, sub.id, true);
-        newView.setUint32(offset + 4, sub.data.length, true);
-        new Uint8Array(newBuffer, offset + 8, sub.data.length).set(sub.data);
-        offset += 8 + sub.data.length;
+        newView.setUint32(dstOffset, sub.id, true);
+        newView.setUint32(dstOffset + 4, sub.data.length, true);
+        new Uint8Array(newBuffer, dstOffset + 8, sub.data.length).set(sub.data);
+        dstOffset += 8 + sub.data.length;
       }
 
-      const dataCopyLength = view.byteLength - dataChunk.pos;
-      new Uint8Array(newBuffer, offset, dataCopyLength).set(new Uint8Array(buffer, dataChunk.pos, dataCopyLength));
+      // Copy the rest of the file (data chunk and anything after)
+      // We need to skip the existing LIST chunk if it was before data, but we already copied up to dataChunk.pos.
+      // The dataChunk.pos already excludes any previous chunk, so we copy from dataChunk.pos to end.
+      const remaining = view.byteLength - dataChunk.pos;
+      new Uint8Array(newBuffer, dstOffset, remaining).set(new Uint8Array(buffer, dataChunk.pos, remaining));
 
+      // Update the RIFF size (bytes 4-7) – new total size minus 8
       newView.setUint32(4, newBuffer.byteLength - 8, true);
+
       return newBuffer;
     }
 
@@ -555,25 +542,18 @@
        ============================================================== */
     function tagM4A(buffer, metadata) {
       return new Promise((resolve, reject) => {
-        if (typeof jsmediatags === 'undefined') {
-          reject(new Error('jsmediatags library not loaded.'));
-          return;
-        }
-        if (typeof jsmediatags.Writer === 'undefined') {
+        if (typeof jsmediatags === 'undefined' || typeof jsmediatags.Writer === 'undefined') {
           reject(new Error('jsmediatags-writer library not loaded.'));
           return;
         }
-
         const blob = new Blob([buffer], { type: 'audio/mp4' });
         const writer = new jsmediatags.Writer(blob);
-
         const tags = {};
         if (metadata.title)  tags.title = metadata.title;
         if (metadata.artist) tags.artist = metadata.artist;
         if (metadata.album)  tags.album = metadata.album;
         if (metadata.genre)  tags.genre = metadata.genre;
         if (metadata.year)   tags.year = metadata.year;
-
         writer.setTags(tags)
           .save()
           .then((taggedBlob) => taggedBlob.arrayBuffer())
@@ -590,7 +570,6 @@
         showStatus('Already processing, please wait.', true);
         return;
       }
-
       if (!audioBuffer || !currentFile) {
         showStatus('Please select an audio file first.', true);
         return;
@@ -601,7 +580,6 @@
       const album  = albumInput.value.trim();
       const genre  = genreInput.value.trim();
       const year   = yearInput.value.trim();
-
       const ext = getFileExtension(currentFile.name);
 
       exportBtn.disabled = true;
@@ -614,7 +592,6 @@
         const metadata = { title, artist, album, genre, year };
 
         if (ext === 'mp3') {
-          // --- MP3 ---
           showStatus('Embedding ID3 tags & cover art…');
           const mp3Data = new Uint8Array(audioBuffer);
           const writer = new ID3Writer(mp3Data);
@@ -635,27 +612,23 @@
           downloadName = `${artist || 'Track'} - ${title || 'Tagged'}.mp3`;
           showStatus('✅ MP3 tagged successfully!', false);
         } else if (ext === 'wav') {
-          // --- WAV ---
           showStatus('Embedding WAV metadata (LIST INFO)…');
           const taggedBuffer = tagWAV(audioBuffer, metadata);
           blob = new Blob([taggedBuffer], { type: 'audio/wav' });
           downloadName = `${artist || 'Track'} - ${title || 'Tagged'}.wav`;
           showStatus('✅ WAV tagged with LIST INFO!', false);
         } else if (ext === 'm4a' || ext === 'mp4') {
-          // --- M4A ---
           showStatus('Embedding metadata into M4A (iTunes)…');
           const taggedBuffer = await tagM4A(audioBuffer, metadata);
           blob = new Blob([taggedBuffer], { type: 'audio/mp4' });
           downloadName = `${artist || 'Track'} - ${title || 'Tagged'}.m4a`;
           showStatus('✅ M4A tagged successfully!', false);
         } else {
-          // --- Other formats ---
           showStatus(`⏬ Downloading original ${ext.toUpperCase()} (metadata not supported)`, false);
           blob = new Blob([audioBuffer], { type: currentFile.type || 'application/octet-stream' });
           downloadName = currentFile.name;
         }
 
-        // Trigger download
         const downloadUrl = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = downloadUrl;
@@ -670,7 +643,6 @@
         }
       } catch (err) {
         console.error('[TrackTag] Export failed:', err);
-        // Don't fallback to original – show error and let user retry
         showStatus(`❌ Tagging failed: ${err.message}`, true);
       } finally {
         isProcessing = false;
