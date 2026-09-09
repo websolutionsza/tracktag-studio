@@ -7,15 +7,13 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <!-- Postbase (kept for compatibility) -->
+  <!-- Postbase (kept for compatibility, but not used for storage) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <!-- ID3 writer -->
   <script src="https://cdn.jsdelivr.net/npm/browser-id3-writer@4.4.0/dist/browser-id3-writer.min.js"></script>
-  <!-- FFmpeg.wasm (main library) – from jsDelivr, aligned with core version -->
-  <script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js" crossorigin="anonymous"></script>
-  <!-- We do NOT use @ffmpeg/util – we implement our own toBlobURL helper -->
-  <style>
-    /* ---------- Your CSS (unchanged) ---------- */
+  <!-- FFmpeg.wasm from unpkg (CORS-friendly) -->
+  <script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js"></script>
+    <style>
     :root {
       color: #f7f3ee;
       background: #11100f;
@@ -434,7 +432,7 @@
 
   <script>
     /* ==============================================================
-       POSTBASE CONFIG (kept for compatibility)
+       POSTBASE CONFIG (kept for compatibility, but storage is bypassed)
        ============================================================== */
     const POSTBASE_URL = 'https://postbase-production-b4c8.up.railway.app';
     const POSTBASE_ANON_KEY = 'pb_anon__b0iPBTxf8aJVifrz-hedRdXlz5pwoBSFOTJApC8pM-s2SA-69bRudLVnaZ7DClX';
@@ -486,65 +484,58 @@
     }
 
     /* ==============================================================
-       Custom toBlobURL implementation (replaces @ffmpeg/util)
-       ============================================================== */
-    async function toBlobURL(url, mimeType) {
-      const response = await fetch(url);
-      if (!response.ok) {
-        throw new Error(`Failed to fetch ${url}: ${response.statusText}`);
-      }
-      const blob = await response.blob();
-      return URL.createObjectURL(blob);
-    }
-
-    /* ==============================================================
-       FFMPEG.WASM LAZY LOADER – no workerURL, single-threaded core
+       FFMPEG.WASM LOADER
+       No @ffmpeg/util dependency; suitable for GitHub Pages
        ============================================================== */
     let ffmpegInstance = null;
     let ffmpegLoadingPromise = null;
+
+    async function makeBlobURL(url, mimeType) {
+      const response = await fetch(url, { mode: 'cors', cache: 'no-cache' });
+      if (!response.ok) {
+        throw new Error(`Could not download FFmpeg file (${response.status}): ${url}`);
+      }
+      const data = await response.arrayBuffer();
+      return URL.createObjectURL(new Blob([data], { type: mimeType }));
+    }
 
     async function getFFmpeg() {
       if (ffmpegInstance) return ffmpegInstance;
       if (ffmpegLoadingPromise) return ffmpegLoadingPromise;
 
       ffmpegLoadingPromise = (async () => {
-        if (typeof FFmpegWASM === 'undefined') {
-          throw new Error('FFmpeg library failed to load. Check the ffmpeg.js script tag.');
+        if (!window.FFmpegWASM || !window.FFmpegWASM.FFmpeg) {
+          throw new Error('FFmpeg failed to load. Check the ffmpeg.js script tag and your internet connection.');
         }
 
-        const { FFmpeg } = FFmpegWASM;
-        const ffmpeg = new FFmpeg();
-
-        // Enable logging for debugging
-        ffmpeg.on('log', ({ message }) => {
-          console.debug('[ffmpeg]', message);
+        const ffmpeg = new window.FFmpegWASM.FFmpeg();
+        ffmpeg.on('log', ({ message }) => console.log('[FFmpeg]', message));
+        ffmpeg.on('progress', ({ progress }) => {
+          if (Number.isFinite(progress)) console.log(`[FFmpeg] ${Math.round(progress * 100)}%`);
         });
 
-        // Use @ffmpeg/core 0.12.10 – aligned with ffmpeg version
         const coreBase = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd';
+        const coreURL = await makeBlobURL(`${coreBase}/ffmpeg-core.js`, 'text/javascript');
+        const wasmURL = await makeBlobURL(`${coreBase}/ffmpeg-core.wasm`, 'application/wasm');
 
-        await ffmpeg.load({
-          coreURL: await toBlobURL(`${coreBase}/ffmpeg-core.js`, 'text/javascript'),
-          wasmURL: await toBlobURL(`${coreBase}/ffmpeg-core.wasm`, 'application/wasm'),
-          // DO NOT set workerURL – the single-threaded core does not need it.
-          // The UMD package resolves its own internal worker chunk automatically.
-        });
-
+        // Single-threaded core: no workerURL, SharedArrayBuffer, COOP, or COEP required.
+        await ffmpeg.load({ coreURL, wasmURL });
         ffmpegInstance = ffmpeg;
         return ffmpeg;
       })();
 
       try {
         return await ffmpegLoadingPromise;
-      } catch (err) {
+      } catch (error) {
         ffmpegLoadingPromise = null;
         ffmpegInstance = null;
-        throw err;
+        console.error('[FFmpeg loader error]', error);
+        throw error;
       }
     }
 
     /* ==============================================================
-       CONVERT WITH FFMPEG
+       CONVERT WITH FFMPEG (enhanced with logging & error handling)
        ============================================================== */
     const MIME_TYPES = {
       mp3:  'audio/mpeg',
@@ -557,175 +548,122 @@
 
     async function convertWithFFmpeg(inputBuffer, inputExt, outputFormat, metadata, coverBuffer) {
       const ff = await getFFmpeg();
-      const inName  = `input.${inputExt}`;
-      const outName = `output.${outputFormat}`;
+      const inExt = normalizeExt(inputExt);
+      const outExt = normalizeExt(outputFormat);
+      const inName = `input.${inExt}`;
+      const outName = `output.${outExt}`;
 
-      // Cleanup leftover files
-      for (const f of [inName, outName, 'cover.jpg', 'cover.png']) {
-        try { await ff.deleteFile(f); } catch (_) { /* ignore */ }
+      for (const file of [inName, outName, 'cover.jpg', 'cover.png']) {
+        try { await ff.deleteFile(file); } catch (_) {}
       }
-
       await ff.writeFile(inName, new Uint8Array(inputBuffer));
 
       const codecArgs = {
-        mp3:  ['-c:a', 'libmp3lame', '-b:a', '192k'],
-        m4a:  ['-c:a', 'aac', '-b:a', '192k', '-f', 'mp4', '-movflags', '+faststart'],
-        wav:  ['-c:a', 'pcm_s16le'],
+        mp3: ['-c:a', 'libmp3lame', '-b:a', '192k'],
+        m4a: ['-c:a', 'aac', '-b:a', '192k', '-f', 'mp4', '-movflags', '+faststart'],
+        wav: ['-c:a', 'pcm_s16le', '-f', 'wav'],
         aiff: ['-c:a', 'pcm_s16be', '-f', 'aiff'],
-        flac: ['-c:a', 'flac'],
-        aac:  ['-c:a', 'aac', '-b:a', '192k', '-f', 'adts'],
+        flac: ['-c:a', 'flac', '-f', 'flac'],
+        aac: ['-c:a', 'aac', '-b:a', '192k', '-f', 'adts']
       };
+      if (!codecArgs[outExt]) throw new Error(`Unsupported output format: ${outExt}`);
 
       const args = [];
-      let useCover = false;
-      let coverExt = 'jpg';
-
-      // Embed cover only for formats that support it reliably (M4A, FLAC)
-      if (coverBuffer && (outputFormat === 'flac' || outputFormat === 'm4a')) {
-        const coverBytes = new Uint8Array(coverBuffer);
-        const isPng = coverBytes[0] === 0x89 && coverBytes[1] === 0x50;
-        coverExt = isPng ? 'png' : 'jpg';
-        await ff.writeFile(`cover.${coverExt}`, coverBytes);
-        args.push('-i', `cover.${coverExt}`);
-        useCover = true;
+      let hasCover = false;
+      if (coverBuffer && (outExt === 'm4a' || outExt === 'flac')) {
+        const bytes = new Uint8Array(coverBuffer);
+        const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+        const coverName = isPng ? 'cover.png' : 'cover.jpg';
+        await ff.writeFile(coverName, bytes);
+        args.push('-i', coverName);
+        hasCover = true;
       }
-
       args.push('-i', inName);
-
-      if (useCover) {
-        args.push('-map', '1:a:0', '-map', '0:v:0',
-                  '-disposition:v:0', 'attached_pic',
-                  '-c:v:0', 'copy');
+      if (hasCover) {
+        args.push('-map', '1:a:0', '-map', '0:v:0', '-disposition:v:0', 'attached_pic', '-c:v:0', 'copy');
+      } else {
+        args.push('-map', '0:a:0');
       }
+      args.push(...codecArgs[outExt]);
 
-      args.push(...codecArgs[outputFormat]);
-
-      // Metadata
       if (metadata) {
-        if (metadata.title)  args.push('-metadata', `title=${metadata.title}`);
+        if (metadata.title) args.push('-metadata', `title=${metadata.title}`);
         if (metadata.artist) args.push('-metadata', `artist=${metadata.artist}`);
-        if (metadata.album)  args.push('-metadata', `album=${metadata.album}`);
-        if (metadata.genre)  args.push('-metadata', `genre=${metadata.genre}`);
-        if (metadata.year)   args.push('-metadata', `date=${metadata.year}`);
+        if (metadata.album) args.push('-metadata', `album=${metadata.album}`);
+        if (metadata.genre) args.push('-metadata', `genre=${metadata.genre}`);
+        if (metadata.year) args.push('-metadata', `date=${metadata.year}`);
       }
-
       args.push('-y', outName);
-
-      console.log('🔧 ffmpeg arguments:', args.join(' '));
-
-      try {
-        await ff.exec(args);
-      } catch (err) {
-        console.error('[TrackTag] ffmpeg.exec() failed:', err);
-        throw new Error(`FFmpeg conversion failed: ${err.message || 'Unknown error'}`);
-      }
-
-      let data;
-      try {
-        data = await ff.readFile(outName);
-      } catch (readErr) {
-        throw new Error(`Failed to read output file: ${readErr.message}`);
-      }
-
-      if (!data || data.length === 0) {
-        throw new Error('Output file is empty – conversion may have failed silently.');
-      }
-
-      return data;
+      console.log('[FFmpeg command]', args.join(' '));
+      const exitCode = await ff.exec(args);
+      if (exitCode !== 0) throw new Error(`FFmpeg stopped with exit code ${exitCode}`);
+      const output = await ff.readFile(outName);
+      if (!output || output.length === 0) throw new Error('FFmpeg created an empty output file.');
+      return output;
     }
 
     /* ==============================================================
-       EXPORT HANDLER
+       EXPORT HANDLER — pure client-side (no storage)
        ============================================================== */
     exportBtn.addEventListener('click', async () => {
       if (isProcessing) {
-        showStatus('Already processing, please wait.', true);
+        showStatus('Already processing. Please wait.', true);
         return;
       }
-
       if (!audioBuffer) {
         showStatus('Please select an audio file first.', true);
         return;
       }
 
-      const title  = document.getElementById('titleInput').value.trim();
+      const title = document.getElementById('titleInput').value.trim();
       const artist = document.getElementById('artistInput').value.trim();
-      const album  = document.getElementById('albumInput').value.trim();
-      const genre  = document.getElementById('genreInput').value.trim();
-      const year   = document.getElementById('yearInput').value.trim();
+      const album = document.getElementById('albumInput').value.trim();
+      const genre = document.getElementById('genreInput').value.trim();
+      const year = document.getElementById('yearInput').value.trim();
+      const outputFormat = normalizeExt(formatSelect.value);
+      const inputFile = audioInput.files[0];
+      if (!inputFile) {
+        showStatus('Please select an audio file first.', true);
+        return;
+      }
+      const inputExt = normalizeExt(inputFile.name.split('.').pop());
 
-      const outputFormat = formatSelect.value;
-      const inputName    = audioInput.files[0]?.name || 'input.mp3';
-      const inputExt     = normalizeExt(inputName.split('.').pop());
-
+      isProcessing = true;
       exportBtn.disabled = true;
       exportBtn.textContent = 'Processing…';
-      isProcessing = true;
 
       try {
-        let blob;
         const metadata = { title, artist, album, genre, year };
-        const coverBuf = coverBuffer;
-
-        if (outputFormat === 'mp3') {
-          // MP3: use ID3-writer (convert if needed)
-          let mp3Data = audioBuffer;
-          if (inputExt !== 'mp3') {
-            showStatus('Converting to MP3 (loading encoder)…');
-            mp3Data = await convertWithFFmpeg(audioBuffer, inputExt, 'mp3', null, null);
-          }
-
-          showStatus('Embedding ID3 tags & cover art…');
-          const writer = new ID3Writer(mp3Data);
-          if (title)  writer.setFrame('TIT2', title);
+        let blob;
+        if (outputFormat === 'mp3' && inputExt === 'mp3') {
+          showStatus('Embedding MP3 metadata and cover art…');
+          const writer = new ID3Writer(audioBuffer);
+          if (title) writer.setFrame('TIT2', title);
           if (artist) writer.setFrame('TPE1', [artist]);
-          if (album)  writer.setFrame('TALB', album);
-          if (genre)  writer.setFrame('TCON', [genre]);
-          if (year)   writer.setFrame('TYER', year);
-          if (coverBuf) {
-            writer.setFrame('APIC', {
-              type: 3,
-              data: coverBuf,
-              description: 'Cover',
-            });
-          }
+          if (album) writer.setFrame('TALB', album);
+          if (genre) writer.setFrame('TCON', [genre]);
+          if (year) writer.setFrame('TYER', year);
+          if (coverBuffer) writer.setFrame('APIC', { type: 3, data: coverBuffer, description: 'Cover' });
           writer.addTag();
           blob = writer.getBlob();
         } else {
-          // All other formats via ffmpeg.wasm
-          showStatus(`Converting to ${outputFormat.toUpperCase()} (loading encoder)…`);
-          const data = await convertWithFFmpeg(
-            audioBuffer,
-            inputExt,
-            outputFormat,
-            metadata,
-            coverBuf
-          );
-          blob = new Blob([data], { type: MIME_TYPES[outputFormat] });
+          showStatus(`Converting ${inputExt.toUpperCase()} to ${outputFormat.toUpperCase()}…`);
+          const data = await convertWithFFmpeg(audioBuffer, inputExt, outputFormat, metadata, coverBuffer);
+          blob = new Blob([data], { type: MIME_TYPES[outputFormat] || 'application/octet-stream' });
         }
 
-        // Download
-        const downloadUrl = URL.createObjectURL(blob);
-        const a = document.createElement('a');
-        a.href = downloadUrl;
-        a.download = `${artist || 'Track'} - ${title || 'Tagged'}.${outputFormat}`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(downloadUrl);
-
-        let metaNote = '';
-        if (['wav', 'aiff', 'aac'].includes(outputFormat)) {
-          metaNote = ' (metadata may not be fully supported in this container)';
-        }
-        showStatus(`✅ Successfully exported ${outputFormat.toUpperCase()} file${metaNote}!`);
-      } catch (err) {
-        console.error('[TrackTag] Export failed:', err);
-        showStatus(
-          `Error exporting ${outputFormat.toUpperCase()}: ${err.message || err}. ` +
-          `Check console for details.`,
-          true
-        );
+        const downloadURL = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = downloadURL;
+        link.download = `${artist || 'Track'} - ${title || 'Converted'}.${outputFormat}`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(downloadURL), 1000);
+        showStatus(`Successfully exported ${outputFormat.toUpperCase()} file.`);
+      } catch (error) {
+        console.error('[TrackTag] Export failed:', error);
+        showStatus(`Error exporting ${outputFormat.toUpperCase()}: ${error?.message || error}`, true);
       } finally {
         isProcessing = false;
         exportBtn.disabled = false;
