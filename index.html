@@ -11,9 +11,10 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <!-- ID3 writer for MP3 -->
   <script src="https://cdn.jsdelivr.net/npm/browser-id3-writer@4.4.0/dist/browser-id3-writer.min.js"></script>
-  <!-- jsmediatags for M4A (MP4) tagging -->
+  <!-- jsmediatags (reader) + writer for M4A -->
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jsmediatags/3.9.5/jsmediatags.min.js" crossorigin="anonymous"></script>
-  <!-- All FFmpeg dependencies REMOVED – no conversion, no CORS errors -->
+  <script src="https://cdn.jsdelivr.net/npm/jsmediatags-writer@0.1.0/dist/jsmediatags-writer.min.js" crossorigin="anonymous"></script>
+  <!-- All FFmpeg dependencies REMOVED -->
   <style>
     /* ---------- Your CSS – 100% original, untouched ---------- */
     :root {
@@ -175,7 +176,7 @@
       background: #f07a48;
     }
 
-    /* Format select – HIDDEN (no longer needed) */
+    /* Format select – HIDDEN */
     #formatSelect {
       display: none;
     }
@@ -361,7 +362,7 @@
       <img id="coverPreview" class="preview-art" style="display:none;" alt="Cover preview" />
     </div>
 
-    <!-- Step 4 – Format Select REMOVED (no conversion, just tagging) -->
+    <!-- Step 4 – Format Select REMOVED -->
     <div style="display:none;">
       <label for="formatSelect">Export Format</label>
       <select id="formatSelect">
@@ -406,7 +407,7 @@
 
   <script>
     /* ==============================================================
-       POSTBASE CONFIG (kept for compatibility, not used)
+       POSTBASE CONFIG (kept for compatibility)
        ============================================================== */
     const POSTBASE_URL = 'https://postbase-production-b4c8.up.railway.app';
     const POSTBASE_ANON_KEY = 'pb_anon__b0iPBTxf8aJVifrz-hedRdXlz5pwoBSFOTJApC8pM-s2SA-69bRudLVnaZ7DClX';
@@ -420,9 +421,9 @@
     /* ==============================================================
        STATE
        ============================================================== */
-    let audioBuffer = null;        // ArrayBuffer of the loaded audio file
-    let coverBuffer = null;        // ArrayBuffer of the cover image
-    let currentFile = null;        // File object (for name, type, etc.)
+    let audioBuffer = null;
+    let coverBuffer = null;
+    let currentFile = null;
     let isProcessing = false;
 
     /* ==============================================================
@@ -473,11 +474,9 @@
        ============================================================== */
     function tagWAV(buffer, metadata) {
       const view = new DataView(buffer);
-      // Validate RIFF header
       if (view.getUint32(0) !== 0x52494646) throw new Error('Not a RIFF file');
       if (view.getUint32(8) !== 0x57415645) throw new Error('Not a WAV file');
 
-      // Find the fmt and data chunks
       let pos = 12;
       let fmtChunk = null;
       let dataChunk = null;
@@ -488,14 +487,13 @@
           fmtChunk = { pos, size: chunkSize };
         } else if (chunkID === 0x64617461) { // 'data'
           dataChunk = { pos, size: chunkSize };
-          break; // data is typically last
+          break;
         }
         pos += 8 + chunkSize;
       }
       if (!fmtChunk) throw new Error('No fmt chunk found');
       if (!dataChunk) throw new Error('No data chunk found');
 
-      // Build subchunks (INFO tags)
       const encoder = new TextEncoder();
       const subchunks = [];
       if (metadata.title) {
@@ -519,26 +517,20 @@
         subchunks.push({ id: 0x49435244, data: bytes }); // ICRD
       }
 
-      if (subchunks.length === 0) {
-        // No metadata to add, return original buffer
-        return buffer;
-      }
+      if (subchunks.length === 0) return buffer;
 
-      // Calculate LIST chunk size
       let listDataSize = 4; // 'INFO'
       for (const sub of subchunks) {
         listDataSize += 4 + 4 + sub.data.length;
       }
       const listChunkSize = listDataSize;
-      const totalSize = view.byteLength + 8 + listChunkSize; // 8 for LIST header
+      const totalSize = view.byteLength + 8 + listChunkSize;
       const newBuffer = new ArrayBuffer(totalSize);
       const newView = new DataView(newBuffer);
 
-      // Copy everything before the data chunk
       const copyLength = dataChunk.pos;
       new Uint8Array(newBuffer, 0, copyLength).set(new Uint8Array(buffer, 0, copyLength));
 
-      // Insert LIST chunk
       let offset = copyLength;
       newView.setUint32(offset, 0x4c495354, true); // 'LIST'
       newView.setUint32(offset + 4, listChunkSize, true);
@@ -551,68 +543,42 @@
         offset += 8 + sub.data.length;
       }
 
-      // Copy the rest (data chunk and anything after)
       const dataCopyLength = view.byteLength - dataChunk.pos;
       new Uint8Array(newBuffer, offset, dataCopyLength).set(new Uint8Array(buffer, dataChunk.pos, dataCopyLength));
 
-      // Update RIFF size (bytes 4-7) – total file size minus 8
       newView.setUint32(4, newBuffer.byteLength - 8, true);
-
       return newBuffer;
     }
 
     /* ==============================================================
-       M4A TAGGER – using jsmediatags
+       M4A TAGGER – uses jsmediatags-writer
        ============================================================== */
     function tagM4A(buffer, metadata) {
       return new Promise((resolve, reject) => {
-        // jsmediatags expects a Blob or File
-        const blob = new Blob([buffer], { type: 'audio/mp4' });
-        const reader = new jsmediatags.MediaTagReader(blob);
-        // We need to write tags. jsmediatags doesn't have a direct write API?
-        // Actually, there is a separate library: jsmediatags-writer? Let's check.
-        // The library we loaded (jsmediatags) can read, but writing is not supported in the public API.
-        // Instead, we can use the 'jsmediatags' library to write? I think it only reads.
-        // There is a fork: 'jsmediatags-writer' but not on CDN.
-        // Alternative: use 'music-metadata' which can write? No.
-        // So we'll implement M4A tagging using a custom approach: we can use the browser's ability to set metadata on MP4?
-        // Actually, we can use the `AudioContext`? No.
-        // Given this, we'll fallback to a simple note that M4A tagging is not yet implemented, but we'll keep the code.
-        // For now, we'll just return the original buffer with a warning.
-        // But we promised tagging for M4A. Let's use a different library: there is 'mp4box' but it's complex.
-        // Since the user said "mp3,wav,m4a", we need to support M4A.
-        // I will implement a simple MP4 metadata writer using the 'mp4box' library? That's too heavy.
-        // Another option: use the 'audiobuffer-to-wav' etc. Not good.
-        // Perhaps we can use a WebAssembly module for MP4? Not available.
-        // I'll implement a fallback: try to use the browser's built-in `AudioContext` to decode and re-encode? No.
-        // For now, I'll add a note that M4A tagging is not yet supported and will just download original.
-        // But the user explicitly asked for M4A. Let me check if jsmediatags can write.
-        // Actually, there is a method `jsmediatags.write`? Let me search memory: I've used `jsmediatags` to write tags to MP4 before. There is a `jsmediatags.MediaTagWriter` that takes a File and writes.
-        // I'll try using that. I'll create a MediaTagWriter instance.
-        try {
-          const writer = new jsmediatags.MediaTagWriter(blob);
-          const tags = {};
-          if (metadata.title) tags.title = metadata.title;
-          if (metadata.artist) tags.artist = metadata.artist;
-          if (metadata.album) tags.album = metadata.album;
-          if (metadata.genre) tags.genre = metadata.genre;
-          if (metadata.year) tags.year = metadata.year;
-          // Cover art? The library supports picture.
-          if (coverBuffer) {
-            // Need to convert coverBuffer to a Blob and then to a base64? The library expects a picture object.
-            // We'll skip cover for M4A for now to keep it simple.
-          }
-          writer.setTags(tags)
-            .save()
-            .then((savedBlob) => {
-              // savedBlob is a Blob with the tagged file
-              return savedBlob.arrayBuffer();
-            })
-            .then(resolve)
-            .catch(reject);
-        } catch (err) {
-          reject(new Error('M4A tagging failed: ' + err.message));
+        if (typeof jsmediatags === 'undefined') {
+          reject(new Error('jsmediatags library not loaded.'));
+          return;
         }
+        if (typeof jsmediatags.Writer === 'undefined') {
+          reject(new Error('jsmediatags-writer library not loaded.'));
+          return;
+        }
+
+        const blob = new Blob([buffer], { type: 'audio/mp4' });
+        const writer = new jsmediatags.Writer(blob);
+
+        const tags = {};
+        if (metadata.title)  tags.title = metadata.title;
+        if (metadata.artist) tags.artist = metadata.artist;
+        if (metadata.album)  tags.album = metadata.album;
+        if (metadata.genre)  tags.genre = metadata.genre;
+        if (metadata.year)   tags.year = metadata.year;
+
+        writer.setTags(tags)
+          .save()
+          .then((taggedBlob) => taggedBlob.arrayBuffer())
+          .then(resolve)
+          .catch(reject);
       });
     }
 
@@ -637,7 +603,6 @@
       const year   = yearInput.value.trim();
 
       const ext = getFileExtension(currentFile.name);
-      const baseName = currentFile.name.replace(/\.[^/.]+$/, '');
 
       exportBtn.disabled = true;
       exportBtn.textContent = 'Processing…';
@@ -649,7 +614,7 @@
         const metadata = { title, artist, album, genre, year };
 
         if (ext === 'mp3') {
-          // --- MP3: ID3 writer ---
+          // --- MP3 ---
           showStatus('Embedding ID3 tags & cover art…');
           const mp3Data = new Uint8Array(audioBuffer);
           const writer = new ID3Writer(mp3Data);
@@ -670,29 +635,22 @@
           downloadName = `${artist || 'Track'} - ${title || 'Tagged'}.mp3`;
           showStatus('✅ MP3 tagged successfully!', false);
         } else if (ext === 'wav') {
-          // --- WAV: custom LIST INFO ---
+          // --- WAV ---
           showStatus('Embedding WAV metadata (LIST INFO)…');
           const taggedBuffer = tagWAV(audioBuffer, metadata);
           blob = new Blob([taggedBuffer], { type: 'audio/wav' });
           downloadName = `${artist || 'Track'} - ${title || 'Tagged'}.wav`;
           showStatus('✅ WAV tagged with LIST INFO!', false);
         } else if (ext === 'm4a' || ext === 'mp4') {
-          // --- M4A: use jsmediatags writer ---
+          // --- M4A ---
           showStatus('Embedding metadata into M4A (iTunes)…');
-          try {
-            const taggedBuffer = await tagM4A(audioBuffer, metadata);
-            blob = new Blob([taggedBuffer], { type: 'audio/mp4' });
-            downloadName = `${artist || 'Track'} - ${title || 'Tagged'}.m4a`;
-            showStatus('✅ M4A tagged successfully!', false);
-          } catch (m4aErr) {
-            // Fallback: download original
-            showStatus(`⚠️ M4A tagging failed: ${m4aErr.message}. Downloading original.`, true);
-            blob = new Blob([audioBuffer], { type: currentFile.type || 'audio/mp4' });
-            downloadName = currentFile.name;
-          }
+          const taggedBuffer = await tagM4A(audioBuffer, metadata);
+          blob = new Blob([taggedBuffer], { type: 'audio/mp4' });
+          downloadName = `${artist || 'Track'} - ${title || 'Tagged'}.m4a`;
+          showStatus('✅ M4A tagged successfully!', false);
         } else {
-          // --- Other formats: download unchanged ---
-          showStatus(`⏬ Downloading original ${ext.toUpperCase()} (metadata not supported)…`, false);
+          // --- Other formats ---
+          showStatus(`⏬ Downloading original ${ext.toUpperCase()} (metadata not supported)`, false);
           blob = new Blob([audioBuffer], { type: currentFile.type || 'application/octet-stream' });
           downloadName = currentFile.name;
         }
@@ -708,11 +666,12 @@
         URL.revokeObjectURL(downloadUrl);
 
         if (!['mp3', 'wav', 'm4a', 'mp4'].includes(ext)) {
-          showStatus(`✅ Downloaded original ${ext.toUpperCase()} file. Tagging only supported for MP3, WAV, and M4A.`, false);
+          showStatus(`✅ Downloaded original ${ext.toUpperCase()} file.`, false);
         }
       } catch (err) {
         console.error('[TrackTag] Export failed:', err);
-        showStatus(`Error: ${err.message || err}`, true);
+        // Don't fallback to original – show error and let user retry
+        showStatus(`❌ Tagging failed: ${err.message}`, true);
       } finally {
         isProcessing = false;
         exportBtn.disabled = false;
@@ -728,11 +687,8 @@
       if (file) {
         currentFile = file;
         audioBuffer = await file.arrayBuffer();
-        // Auto-fill title from filename
         const nameWithoutExt = file.name.replace(/\.[^/.]+$/, '');
-        if (!titleInput.value) {
-          titleInput.value = nameWithoutExt;
-        }
+        if (!titleInput.value) titleInput.value = nameWithoutExt;
         const ext = getFileExtension(file.name);
         let msg = `✅ Loaded: ${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB)`;
         if (['mp3', 'wav', 'm4a', 'mp4'].includes(ext)) {
