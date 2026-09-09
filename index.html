@@ -7,15 +7,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <!-- Postbase (kept for compatibility, not used) -->
+  <!-- Postbase (kept for compatibility) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
   <!-- ID3 writer -->
   <script src="https://cdn.jsdelivr.net/npm/browser-id3-writer@4.4.0/dist/browser-id3-writer.min.js"></script>
-  <!-- FFmpeg.wasm – matching versions, from jsDelivr (CORS-friendly) -->
+  <!-- FFmpeg.wasm (main library) – from jsDelivr, aligned with core version -->
   <script src="https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js" crossorigin="anonymous"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.10/dist/umd/index.js" crossorigin="anonymous"></script>
+  <!-- We do NOT use @ffmpeg/util – we implement our own toBlobURL helper -->
   <style>
-    /* ---------- Your CSS remains exactly as you had it ---------- */
+    /* ---------- Your CSS (unchanged) ---------- */
     :root {
       color: #f7f3ee;
       background: #11100f;
@@ -434,7 +434,7 @@
 
   <script>
     /* ==============================================================
-       POSTBASE CONFIG (kept for compatibility, storage bypassed)
+       POSTBASE CONFIG (kept for compatibility)
        ============================================================== */
     const POSTBASE_URL = 'https://postbase-production-b4c8.up.railway.app';
     const POSTBASE_ANON_KEY = 'pb_anon__b0iPBTxf8aJVifrz-hedRdXlz5pwoBSFOTJApC8pM-s2SA-69bRudLVnaZ7DClX';
@@ -486,7 +486,19 @@
     }
 
     /* ==============================================================
-       FFMPEG.WASM LAZY LOADER – FIXED per PDF guidance
+       Custom toBlobURL implementation (replaces @ffmpeg/util)
+       ============================================================== */
+    async function toBlobURL(url, mimeType) {
+      const response = await fetch(url);
+      if (!response.ok) {
+        throw new Error(`Failed to fetch ${url}: ${response.statusText}`);
+      }
+      const blob = await response.blob();
+      return URL.createObjectURL(blob);
+    }
+
+    /* ==============================================================
+       FFMPEG.WASM LAZY LOADER – no workerURL, single-threaded core
        ============================================================== */
     let ffmpegInstance = null;
     let ffmpegLoadingPromise = null;
@@ -499,12 +511,8 @@
         if (typeof FFmpegWASM === 'undefined') {
           throw new Error('FFmpeg library failed to load. Check the ffmpeg.js script tag.');
         }
-        if (typeof FFmpegUtil === 'undefined') {
-          throw new Error('FFmpeg utility library failed to load. Check the util script tag.');
-        }
 
         const { FFmpeg } = FFmpegWASM;
-        const { toBlobURL } = FFmpegUtil;
         const ffmpeg = new FFmpeg();
 
         // Enable logging for debugging
@@ -512,15 +520,14 @@
           console.debug('[ffmpeg]', message);
         });
 
-        // Use @ffmpeg/core 0.12.10 – same version as ffmpeg & util
-        const baseURL = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd';
+        // Use @ffmpeg/core 0.12.10 – aligned with ffmpeg version
+        const coreBase = 'https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.10/dist/umd';
 
         await ffmpeg.load({
-          // Convert to blob URLs to bypass CORS on GitHub Pages
-          coreURL: await toBlobURL(`${baseURL}/ffmpeg-core.js`, 'text/javascript'),
-          wasmURL: await toBlobURL(`${baseURL}/ffmpeg-core.wasm`, 'application/wasm'),
-          // Do NOT set workerURL – the single-threaded core does not need it.
-          // The UMD package resolves its internal worker chunk (814.ffmpeg.js) automatically.
+          coreURL: await toBlobURL(`${coreBase}/ffmpeg-core.js`, 'text/javascript'),
+          wasmURL: await toBlobURL(`${coreBase}/ffmpeg-core.wasm`, 'application/wasm'),
+          // DO NOT set workerURL – the single-threaded core does not need it.
+          // The UMD package resolves its own internal worker chunk automatically.
         });
 
         ffmpegInstance = ffmpeg;
@@ -537,7 +544,7 @@
     }
 
     /* ==============================================================
-       CONVERT WITH FFMPEG (enhanced error handling)
+       CONVERT WITH FFMPEG
        ============================================================== */
     const MIME_TYPES = {
       mp3:  'audio/mpeg',
@@ -573,7 +580,7 @@
       let useCover = false;
       let coverExt = 'jpg';
 
-      // Embed cover only for formats that support it reliably
+      // Embed cover only for formats that support it reliably (M4A, FLAC)
       if (coverBuffer && (outputFormat === 'flac' || outputFormat === 'm4a')) {
         const coverBytes = new Uint8Array(coverBuffer);
         const isPng = coverBytes[0] === 0x89 && coverBytes[1] === 0x50;
@@ -593,7 +600,7 @@
 
       args.push(...codecArgs[outputFormat]);
 
-      // Metadata (title, artist, etc.)
+      // Metadata
       if (metadata) {
         if (metadata.title)  args.push('-metadata', `title=${metadata.title}`);
         if (metadata.artist) args.push('-metadata', `artist=${metadata.artist}`);
@@ -610,9 +617,7 @@
         await ff.exec(args);
       } catch (err) {
         console.error('[TrackTag] ffmpeg.exec() failed:', err);
-        // The error object may contain a `message` or `stderr` – we use what we have
-        const errorMsg = err.message || 'Unknown ffmpeg error';
-        throw new Error(`FFmpeg conversion failed: ${errorMsg}`);
+        throw new Error(`FFmpeg conversion failed: ${err.message || 'Unknown error'}`);
       }
 
       let data;
@@ -630,7 +635,7 @@
     }
 
     /* ==============================================================
-       EXPORT HANDLER – pure client-side (no storage)
+       EXPORT HANDLER
        ============================================================== */
     exportBtn.addEventListener('click', async () => {
       if (isProcessing) {
@@ -699,7 +704,7 @@
           blob = new Blob([data], { type: MIME_TYPES[outputFormat] });
         }
 
-        // Trigger download
+        // Download
         const downloadUrl = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = downloadUrl;
@@ -709,7 +714,6 @@
         a.remove();
         URL.revokeObjectURL(downloadUrl);
 
-        // Inform user about metadata support limitations
         let metaNote = '';
         if (['wav', 'aiff', 'aac'].includes(outputFormat)) {
           metaNote = ' (metadata may not be fully supported in this container)';
